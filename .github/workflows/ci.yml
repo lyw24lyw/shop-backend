@@ -50,10 +50,9 @@ jobs:
         run: uv run pytest
 
   image:  # 이미지 job. 이미지를 빌드해 GHCR 에 올립니다
-    # TODO 3-1: 검사 job check 가 통과한 뒤에 시작하게 합니다. 형식: needs: 먼저 성공해야 하는 job 의 이름
-    # TODO 3-2: false 를 지우고, main 에 push 했을 때만 실행하는 조건을 적습니다. PR 을 병합하는 것도 main 에 push 하는 것입니다
+    needs: check
     # 이벤트가 push 인가: github.event_name == 'push'   브랜치가 main 인가: github.ref == 'refs/heads/main'   두 조건을 모두 만족: 조건 && 조건
-    if: false
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
@@ -74,13 +73,9 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}  # GitHub 가 실행할 때마다 자동으로 만드는 토큰. 따로 등록하지 않습니다
 
       - name: 이미지 빌드하고 올리기
-        # TODO 3-3: echo 줄을 지우고, 아래 명령 두 개를 한 줄에 하나씩 적습니다
-        # commit 번호를 담아 이미지를 빌드하고, commit 번호를 태그로 붙이는 명령
-        #   docker build --build-arg GIT_SHA=$GITHUB_SHA -t $IMAGE:$GITHUB_SHA .
-        # 만든 이미지를 GHCR 에 올리는 명령
-        #   docker push $IMAGE:$GITHUB_SHA
         run: |
-          echo "TODO 3-3 을 채웁니다"
+          docker build --build-arg GIT_SHA=$GITHUB_SHA -t $IMAGE:$GITHUB_SHA .
+          docker push $IMAGE:$GITHUB_SHA
 
   deploy:  # 배포 job. VM 이 새 이미지를 받아 실행합니다
     needs: image  # image 를 건너뛰거나 실패하면 deploy 도 실행하지 않습니다
@@ -100,7 +95,7 @@ jobs:
             # compose.yaml 과 nginx.conf 를 main 과 똑같이 맞춥니다. git 이 관리하지 않는 .env 는 그대로 둡니다
             PREVIOUS=$(git rev-parse HEAD)  # 마지막으로 배포한 commit. 배포에 실패하면 두 파일을 이 commit 으로 되돌립니다
             git fetch origin main
-            git reset --hard origin/main
+            git reset --hard "${{ github.sha }}"
             export DEPLOYED_AT=$(TZ=Asia/Seoul date '+%Y-%m-%d %H:%M:%S')  # 배포하는 시각(한국 시각)
             export IMAGE_TAG=${{ github.sha }}  # 이번 commit 의 번호. compose.yaml 의 app 이 이 태그의 이미지를 씁니다
 
@@ -110,17 +105,20 @@ jobs:
               docker compose ps  # 공개 저장소의 로그는 누구나 보므로 컨테이너의 상태만 출력합니다
               docker compose logs app --tail 50 > ~/deploy-failed.log  # 앱의 로그는 VM 에 저장합니다
               git reset --hard $PREVIOUS
-              IMAGE_TAG=latest docker compose up -d --no-build
-              docker compose restart nginx
-              echo "배포에 실패해 이전 버전으로 되돌렸습니다. 앱의 로그는 VM 의 ~/deploy-failed.log 에 있습니다"
+              repository=${{ github.repository }}
+              IMAGE=ghcr.io/${repository,,}
+              if docker image inspect "$IMAGE:latest" >/dev/null 2>&1; then
+                IMAGE_TAG=latest docker compose up -d --no-build
+                docker compose restart nginx
+                echo "이전 이미지로 복구를 시도했습니다. 앱의 로그는 VM 의 ~/deploy-failed.log 에 있습니다"
+              else
+                echo "이전 이미지가 없어 자동 복구할 수 없습니다. 앱의 로그는 VM 의 ~/deploy-failed.log 에 있습니다"
+              fi
             }
             trap rollback EXIT  # 배포에 성공하기 전에 스크립트가 끝나면 rollback 을 실행합니다
 
-            # TODO 3-4: 새 이미지를 받아 실행합니다. 아래 명령 두 개를 한 줄에 하나씩 적습니다
-            # compose.yaml 의 app 에 적은 이미지를 GHCR 에서 받는 명령
-            #   docker compose pull app
-            # 이미지가 바뀐 컨테이너를 새로 만들어 실행하는 명령
-            #   docker compose up -d
+            docker compose pull app
+            docker compose up -d --no-build
 
             docker compose restart nginx  # 바뀐 nginx.conf 를 다시 읽습니다
 
@@ -128,11 +126,11 @@ jobs:
             for i in $(seq 1 60); do
               if curl -fs http://localhost/health; then
                 curl -fs http://localhost/version | grep "${{ github.sha }}" || { echo "실행 중인 코드가 이번에 배포한 commit 이 아닙니다"; exit 1; }
-                trap - EXIT  # 배포에 성공했으므로 되돌리지 않습니다
                 # 이 이미지를 VM 의 latest 로 정합니다. 다음 배포에 실패하면 이 이미지로 되돌립니다
                 repository=${{ github.repository }}
                 IMAGE=ghcr.io/${repository,,}
                 docker tag $IMAGE:$IMAGE_TAG $IMAGE:latest
+                trap - EXIT  # 배포에 성공했으므로 되돌리지 않습니다
                 # 이번 이미지보다 먼저 만든 쇼핑몰 이미지를 VM 에서 지웁니다. GHCR 에는 남아 있습니다
                 docker images -q --filter before=$IMAGE:latest $IMAGE | sort -u | xargs -r docker rmi -f
                 docker image prune -f
