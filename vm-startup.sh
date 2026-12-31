@@ -46,7 +46,7 @@ fi
 # 처음 SSH 로 접속한 사용자는 아직 목록에 없으므로 sudo usermod -aG docker $USER 를 한 번 실행하고 다시 접속합니다
 for home in /home/*; do
   user=$(basename "$home")
-  if id "$user" >/dev/null 2>&1; then
+  if id "$user" >/dev/null 2>&1; then1
     usermod -aG docker "$user"
   fi
 done

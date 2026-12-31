@@ -1,4 +1,4 @@
-# 19일차 실습 쇼핑몰 배포와 CD
+uv sy# 19일차 실습 쇼핑몰 배포와 CD
 
 어제까지 만든 쇼핑몰의 백엔드를 새 저장소 `shop-backend` 에 올리고, nginx, 앱, PostgreSQL 세 컨테이너로 구글 클라우드의 VM 에 배포합니다. 5단계를 마치면 PR 을 main 에 병합할 때마다 GitHub Actions 가 코드를 검사하고, 이미지를 만들어 GHCR 에 올리고, VM 에 배포합니다. 6단계에서는 Next.js 화면을 Vercel 에 배포해 이 서비스에 연결합니다.
 
@@ -52,7 +52,7 @@
   ```bash
   git init
   git branch -M main
-  git remote add origin https://github.com/사용자이름/shop-backend.git
+  git remote add origin https://github.com/lyw24lyw/shop-backend.git
   git add .
   git commit -m "쇼핑몰 백엔드"
   git push -u origin main
