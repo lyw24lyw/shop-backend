@@ -69,7 +69,7 @@ SQL 은 데이터 접근 계층(`app/db/`)에만 있어, 상품과 주문의 엔
 
 `SERVICE_API_KEY` 는 다른 서비스에서 발급받지 않고 내가 직접 만듭니다. 백엔드와 Next.js 서버에 같은 값을 넣으면, 백엔드는 요청에 담긴 값이 같을 때만 답합니다.
 
-- [ ] `SERVICE_API_KEY` 와 `DB_PASSWORD` 에 쓸 값 두 개 만들기
+- [x] `SERVICE_API_KEY` 와 `DB_PASSWORD` 에 쓸 값 두 개 만들기
 
   **내 컴퓨터**
 
